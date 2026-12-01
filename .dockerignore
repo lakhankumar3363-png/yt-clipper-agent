@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+client_secrets.json
+token.json
+workspace/
+output/
+*.mp4
+*.mkv
+*.webm
+*.ass
+*.srt
