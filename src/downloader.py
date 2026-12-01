@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from typing import Callable, Optional
@@ -82,8 +83,17 @@ def download_video(
         "progress_hooks": [_hook],
     }
 
-    if cookies_file and Path(cookies_file).exists():
-        ydl_opts["cookiefile"] = str(cookies_file)
+    if cookies_file:
+        cookies_path = Path(cookies_file)
+        if not cookies_path.exists():
+            env_cookies = os.getenv("YOUTUBE_COOKIES_TXT", "").strip()
+            if env_cookies:
+                cookies_path.parent.mkdir(parents=True, exist_ok=True)
+                cookies_path.write_text(env_cookies, encoding="utf-8")
+        if cookies_path.exists():
+            ydl_opts["cookiefile"] = str(cookies_path)
+        else:
+            ydl_opts["extractor_args"] = {"youtube": {"player_client": ["android", "web"]}}
     else:
         ydl_opts["extractor_args"] = {"youtube": {"player_client": ["android", "web"]}}
 

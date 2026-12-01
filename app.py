@@ -104,6 +104,9 @@ with st.sidebar:
     token_path = PROJECT_ROOT / "token.json"
     cookies_path = PROJECT_ROOT / "cookies.txt"
 
+    if not cookies_path.exists() and os.getenv("YOUTUBE_COOKIES_TXT", "").strip():
+        cookies_path.write_text(os.getenv("YOUTUBE_COOKIES_TXT", "").strip(), encoding="utf-8")
+
     uploaded_cookies = st.file_uploader(
         "Upload YouTube cookies.txt (for cloud download)",
         type=["txt"],
