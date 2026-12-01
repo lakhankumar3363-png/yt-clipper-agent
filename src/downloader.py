@@ -73,7 +73,7 @@ def download_video(
                 progress_cb(f"Downloading video... {pct}")
 
     ydl_opts: dict = {
-        "format": "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best",
+        "format": "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best",
         "outtmpl": output_template,
         "merge_output_format": "mp4",
         "ffmpeg_location": ffmpeg_exe,
