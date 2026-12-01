@@ -4,12 +4,36 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 from pathlib import Path
 from typing import Callable, Optional
+import numpy as np
 from pydantic import BaseModel
 import yt_dlp
 
 from src.utils import get_ffmpeg_exe
+
+
+def _load_audio_16k_mono(media_path: Path) -> np.ndarray:
+    """Decode any audio/video file to 16kHz mono float32 PCM via FFmpeg (bypasses PyAV)."""
+    ffmpeg = get_ffmpeg_exe()
+    cmd = [
+        ffmpeg,
+        "-nostdin",
+        "-i",
+        str(media_path),
+        "-f",
+        "f32le",
+        "-ac",
+        "1",
+        "-acodec",
+        "pcm_f32le",
+        "-ar",
+        "16000",
+        "-",
+    ]
+    proc = subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return np.frombuffer(proc.stdout, dtype=np.float32)
 
 
 class VideoMetadata(BaseModel):
@@ -171,7 +195,8 @@ def fetch_transcript(
     from faster_whisper import WhisperModel
 
     model = WhisperModel(whisper_model, device="cpu", compute_type="int8")
-    segments_iter, _ = model.transcribe(str(video_path), beam_size=5)
+    audio_np = _load_audio_16k_mono(video_path)
+    segments_iter, _ = model.transcribe(audio_np, beam_size=5)
     segments = [
         TranscriptSegment(
             start=float(seg.start),
@@ -194,8 +219,9 @@ def transcribe_clip_words(
     from faster_whisper import WhisperModel
 
     model = WhisperModel(whisper_model, device="cpu", compute_type="int8")
+    audio_np = _load_audio_16k_mono(clip_path)
     segments_iter, _ = model.transcribe(
-        str(clip_path),
+        audio_np,
         beam_size=5,
         word_timestamps=True,
     )
