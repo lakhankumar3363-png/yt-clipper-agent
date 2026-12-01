@@ -43,6 +43,64 @@ def _format_transcript_for_prompt(segments: list[TranscriptSegment]) -> str:
     return "\n".join(lines)
 
 
+def _fallback_local_clips(
+    metadata: VideoMetadata,
+    transcript: list[TranscriptSegment],
+    num_clips: int,
+    min_seconds: int,
+    max_seconds: int,
+) -> list[ClipPlan]:
+    """Select evenly-spaced sentence-aligned clips when all Gemini models return 503."""
+    total_dur = metadata.duration if metadata.duration > 0 else transcript[-1].end
+    target_len = min(max_seconds, max(min_seconds, int((min_seconds + max_seconds) / 2)))
+    if total_dur <= target_len:
+        return [
+            ClipPlan(
+                start_time=0.0,
+                end_time=round(total_dur, 2),
+                title=(metadata.title[:85] or "Highlight Clip"),
+                description=f"Highlight clip from {metadata.title}\n\n#shorts #youtube #clips",
+                tags=["clips", "highlights", "youtube"],
+                hook_reason="Auto-selected full segment (Gemini temporarily unavailable).",
+                virality_score=7,
+            )
+        ]
+
+    step = max(float(target_len), (total_dur - target_len) / max(1, num_clips))
+    plans: list[ClipPlan] = []
+    for i in range(num_clips):
+        approx_start = min(i * step, max(0.0, total_dur - target_len))
+        # Snap start to nearest transcript segment start
+        start_seg = min(transcript, key=lambda s: abs(s.start - approx_start))
+        start = start_seg.start
+        desired_end = min(total_dur, start + target_len)
+        # Snap end to a transcript segment end within [min_seconds, max_seconds]
+        valid_ends = [
+            s.end for s in transcript
+            if start + min_seconds <= s.end <= min(total_dur, start + max_seconds)
+        ]
+        end = min(valid_ends, key=lambda e: abs(e - desired_end)) if valid_ends else desired_end
+
+        snippet_words = " ".join(
+            s.text for s in transcript if start <= s.start <= end
+        ).split()[:10]
+        snippet_title = " ".join(snippet_words).strip(" .,!?")
+        title = f"{snippet_title[:75]} | Part {i + 1}" if snippet_title else f"{metadata.title[:75]} - Part {i + 1}"
+
+        plans.append(
+            ClipPlan(
+                start_time=round(start, 2),
+                end_time=round(end, 2),
+                title=title[:95],
+                description=f"Part {i + 1} from {metadata.title}\n\n#clips #highlights #youtube",
+                tags=["clips", "highlights", "youtube"],
+                hook_reason="Auto-selected sentence-aligned segment (Gemini 503 fallback).",
+                virality_score=7,
+            )
+        )
+    return plans
+
+
 def select_viral_clips(
     metadata: VideoMetadata,
     transcript: list[TranscriptSegment],
@@ -91,14 +149,20 @@ Timestamped Transcript:
 """
 
     candidate_models = [model_name]
-    for fallback in ("gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.8-pro"):
+    for fallback in (
+        "gemini-3.8-flash",
+        "gemini-3.8-flash-lite",
+        "gemini-3.8-pro",
+        "gemini-2.5-pro",
+        "gemini-2.0-flash",
+    ):
         if fallback not in candidate_models:
             candidate_models.append(fallback)
 
     response = None
     last_exc: Optional[Exception] = None
     for candidate in candidate_models:
-        for attempt in range(3):
+        for attempt in range(2):
             try:
                 response = client.models.generate_content(
                     model=candidate,
@@ -123,7 +187,13 @@ Timestamped Transcript:
             break
 
     if response is None:
-        raise RuntimeError(f"Gemini API failed across fallback models: {last_exc}")
+        return _fallback_local_clips(
+            metadata=metadata,
+            transcript=transcript,
+            num_clips=num_clips,
+            min_seconds=min_seconds,
+            max_seconds=max_seconds,
+        )
 
     if not response.text:
         raise RuntimeError("Gemini returned an empty response.")
