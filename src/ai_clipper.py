@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Optional
 from google import genai
 from google.genai import types
@@ -89,15 +90,40 @@ Timestamped Transcript:
 {transcript_text}
 """
 
-    response = client.models.generate_content(
-        model=model_name,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=ClipSelectionResponse,
-            temperature=0.4,
-        ),
-    )
+    candidate_models = [model_name]
+    for fallback in ("gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.8-pro"):
+        if fallback not in candidate_models:
+            candidate_models.append(fallback)
+
+    response = None
+    last_exc: Optional[Exception] = None
+    for candidate in candidate_models:
+        for attempt in range(3):
+            try:
+                response = client.models.generate_content(
+                    model=candidate,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=ClipSelectionResponse,
+                        temperature=0.4,
+                    ),
+                )
+                break
+            except Exception as exc:
+                last_exc = exc
+                err_str = str(exc)
+                if any(code in err_str for code in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED")):
+                    time.sleep(2 * (attempt + 1))
+                    continue
+                if "404" in err_str or "NOT_FOUND" in err_str:
+                    break
+                raise
+        if response is not None:
+            break
+
+    if response is None:
+        raise RuntimeError(f"Gemini API failed across fallback models: {last_exc}")
 
     if not response.text:
         raise RuntimeError("Gemini returned an empty response.")
