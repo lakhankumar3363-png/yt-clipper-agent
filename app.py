@@ -102,6 +102,18 @@ with st.sidebar:
 
     secrets_path = PROJECT_ROOT / "client_secrets.json"
     token_path = PROJECT_ROOT / "token.json"
+    cookies_path = PROJECT_ROOT / "cookies.txt"
+
+    uploaded_cookies = st.file_uploader(
+        "Upload YouTube cookies.txt (for cloud download)",
+        type=["txt"],
+        help="Required on cloud servers (Railway) if YouTube blocks datacenter IPs. Export Netscape cookies.txt from your browser.",
+    )
+    if uploaded_cookies is not None:
+        cookies_path.write_bytes(uploaded_cookies.getvalue())
+        st.success("Saved cookies.txt!")
+    if cookies_path.exists():
+        st.caption("✅ `cookies.txt` loaded")
 
     uploaded_secrets = st.file_uploader(
         "Upload client_secrets.json",

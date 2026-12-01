@@ -56,6 +56,7 @@ def run_clipping_pipeline(
         config.youtube_url,
         config.workspace_dir,
         progress_cb=_log,
+        cookies_file=config.cookies_file,
     )
 
     _log("Step 2/5: Extracting transcript...")

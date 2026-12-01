@@ -4,6 +4,7 @@ __pycache__/
 .env
 client_secrets.json
 token.json
+cookies.txt
 workspace/
 output/
 *.mp4

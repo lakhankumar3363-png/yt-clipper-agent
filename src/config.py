@@ -63,5 +63,6 @@ class PipelineConfig(BaseModel):
     token_file: str = "token.json"
 
     # Paths
+    cookies_file: str = str(PROJECT_ROOT / "cookies.txt")
     workspace_dir: Path = PROJECT_ROOT / "workspace"
     output_dir: Path = PROJECT_ROOT / "output"

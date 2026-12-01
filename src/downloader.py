@@ -54,6 +54,7 @@ def download_video(
     url: str,
     workspace_dir: Path,
     progress_cb: Optional[Callable[[str], None]] = None,
+    cookies_file: Optional[str | Path] = None,
 ) -> VideoMetadata:
     """Download a YouTube video (up to 1080p MP4) into workspace_dir/<video_id>/source.mp4."""
     video_id = extract_video_id(url)
@@ -70,7 +71,7 @@ def download_video(
             if pct:
                 progress_cb(f"Downloading video... {pct}")
 
-    ydl_opts = {
+    ydl_opts: dict = {
         "format": "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best",
         "outtmpl": output_template,
         "merge_output_format": "mp4",
@@ -80,6 +81,11 @@ def download_video(
         "noplaylist": True,
         "progress_hooks": [_hook],
     }
+
+    if cookies_file and Path(cookies_file).exists():
+        ydl_opts["cookiefile"] = str(cookies_file)
+    else:
+        ydl_opts["extractor_args"] = {"youtube": {"player_client": ["android", "web"]}}
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)
